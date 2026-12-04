@@ -21,7 +21,7 @@ on `console.illum.io`).
 resource "illumio-core_console_saml_settings" "okta" {
   idp_sso_target_url = "https://my-company.okta.com/app/illumio/abc123/sso/saml"
   idp_slo_target_url = "https://my-company.okta.com/app/illumio/abc123/slo/saml"
-  idp_cert           = file("${path.module}/okta-idp.pem")
+  idp_cert           = var.idp_signing_certificate
   authn_context      = "PasswordProtectedTransport"
   sign_request       = true
   force_authn        = false
@@ -38,6 +38,11 @@ output "saml_acs_url" {
 resource "illumio-core_console_authentication_settings" "tenant" {
   saml       = true
   depends_on = [illumio-core_console_saml_settings.okta]
+}
+
+# The identity provider's signing certificate, PEM or base64.
+variable "idp_signing_certificate" {
+  type = string
 }
 ```
 

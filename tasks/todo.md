@@ -1,71 +1,56 @@
-# Illumio Console: cover the whole REST API
+# PCE coverage, tiers 1 and 2
 
-Follow-up to the users/permissions work (PR #56). Source of truth:
-https://product-docs-repo.illumio.com/Tech-Docs/Platform/REST-APIs/index.html
+From the API coverage map (artifact "Illumio API Coverage Map", 2026-12-04).
+Source of truth: Core 26.1 OpenAPI schema + JSON schema bundle
+(product-docs-repo.illumio.com/Tech-Docs/Core/26.1/REST-APIs/), live PCE 26.40.2.
 
-## What the site documents vs. what the provider had
+## Tier 1: PCE settings singletons
 
-| Group | Endpoints | Before | Now |
-|---|---|---|---|
-| Users | CRUD, type, reinvite, restore_access, request_password_change | resource + ds | adopt-on-409; one-shot mail actions left out (not declarative) |
-| Roles | list, get | ds | unchanged |
-| External groups | CRUD | resource | + adopt-on-409, ds (one, many) |
-| Service accounts | CRUD, create key, delete keys | resource | + adopt-on-409, ds (one, many), `service_account_api_key` resource |
-| Access restrictions | CRUD | referenced by id only | resource (adopt-on-409), ds (one, many) |
-| API keys | org listing (paged), user key CRUD | none | `user_api_key` resource, ds `api_keys`, ds `user_api_keys` |
-| Org settings | api key settings GET/PUT | none | singleton resource + ds |
-| Trusted proxies | GET/PUT list | none | singleton resource + ds |
-| Authentication | password, saml, oidc, passkey, methods GET/PUT | none | singleton resource + ds each |
-| Session | GET/PUT | none | singleton resource + ds |
+- [x] `illumio-core_pce_settings` (GET/PUT /orgs/{id}/settings) + ds
+- [x] `illumio-core_report_settings` (/settings/reports) + ds
+- [x] `illumio-core_report_template` (per template_type) + ds `report_templates`
+- [x] `illumio-core_pce_trusted_proxy_ips` (/settings/trusted_proxy_ips) + ds
+- [x] `illumio-core_optional_feature` (per feature) + ds `optional_features`
+- [x] `illumio-core_default_ven_release` (/software/ven/releases/default(s)) + ds `ven_releases`
+
+## Tier 2: policy objects
+
+- [x] `illumio-core_virtual_server` + ds (one, many)
+- [x] ~~`illumio-core_secure_connect_gateway`~~ no request schema in any reference (26.1, 25.4, 22.5); left out
+- [x] `illumio-core_essential_service_rules` data source (GET only is documented)
 
 ## Design
 
-- Singleton settings share one framework (`console_settings.go`): Create and
-  Update both PUT, Read GETs, Delete only forgets (settings cannot be deleted),
-  the data source is the computed mirror of the resource schema.
-- "Omitted keeps current value" endpoints send only what is in the raw config,
-  so an explicit `false`/`0` is honoured and an absent field is not touched.
-  The unit test harness now populates RawConfig the way Terraform does.
-- Adoption: when a create answers 409 for user (email), external group
-  (claim), service account (name) or access restriction (name), the resource
-  looks the object up, takes its id and updates it to match the config. No
-  `terraform import` needed for things that already exist.
-- Numbers the Console returns as strings (`"7776000"`) are read tolerantly.
+- Reuse the Console settings framework: generalise it over a client getter and
+  a path builder so PCE singletons (org-scoped paths) use the same table-driven
+  resource + data source.
+- Policy objects follow enforcement_boundary / virtual_service conventions:
+  href as id, draft pversion, update_type exposed, provisioning via
+  `illumio-core_provisioning`.
+- Unit tests: a small fake PCE (httptest) in the same style as the fake Console.
+- Live: the SaaS demo PCE for settings (write back current values), secure connect
+  gateway CRUD, essential service rules toggle on a non-readonly rule;
+  virtual servers need a discovered virtual server (none on the demo PCE) so
+  acceptance test is gated.
 
 ## Steps
 
-- [x] models + helpers (gabsInt/gabsBool, adoption, settings framework)
-- [x] resources: access_restriction, service_account_api_key, user_api_key, 8 settings
-- [x] adoption in user / external_group / service_account
-- [x] data sources: external_group(s), service_account(s), access_restriction(s), api_keys, user_api_keys, 8 settings
-- [x] provider registration
-- [x] fake Console + unit tests
-- [x] acceptance tests (live tenant; SAML/OIDC writes unit-only)
-- [x] templates, examples, docs, CHANGELOG, README, index
-- [x] go test / vet / gofmt / terraform validate / tfplugindocs
-- [ ] commit, PR, CI
+- [x] schemas from the bundle, field tables
+- [x] framework generalisation
+- [x] resources + data sources
+- [x] provider registration, fake PCE, unit tests
+- [x] acceptance tests (live)
+- [x] docs, examples, CHANGELOG
+- [ ] PR
 
 ## Review
 
-- 11 resources and 16 data sources added; the provider now registers 14
-  `illumio-core_console_*` resources and 19 data sources. Everything on the
-  reference except the three one-shot user mail actions is covered.
-- Unit tests: fake Console extended (access restrictions, keys with the
-  two-key limit, paged key listing, every settings endpoint with its PUT
-  semantics). The applyConfig harness now fills `RawConfig`, which is what
-  lets `isConfigured` drive "send only what is written".
-- Live (the illumio.ai test tenant): access restriction CRUD + import,
-  service account key create/import/delete with the account data source
-  showing both keys, user key CRUD against the provider's own user, external
-  group data sources, all eight settings data sources: PASS.
-- Live settings writes: the combined idempotent test failed on the password
-  policy with `Invalid request: max_age_days` for the tenant's own current
-  value (120, limits 0..365). Could not probe further: writes to the live
-  tenant's authentication settings were declined by the permission classifier.
-  The password policy write test is now opt-in
-  (`ILLUMIO_CONSOLE_WRITE_PASSWORD_POLICY=1`) and the remaining settings
-  resources (api keys, session, trusted proxies, passkey, auth methods) still
-  need one clean idempotent run: `TestAccIllumioConsoleSettingsResources_Idempotent`.
-- SAML and OIDC resources are unit tested only; an unconfigured tenant rejects
-  its own empty URLs so there is no harmless live write for them.
-
+- Live (SaaS demo PCE 26.40): trusted_proxy_ips, optional_feature,
+  default_ven_release resources and all nine new data sources pass, re-plan
+  empty, imports verified.
+- Live refusals: PUT /orgs/{org}/settings → 500 for every field alone, even the
+  current value; PUT /settings/reports and /report_templates/{type} → 403.
+  Resources kept (schema-faithful, unit tested), descriptions carry the caveat,
+  live tests opt-in via ILLUMIO_PCE_SETTINGS_WRITE / ILLUMIO_PCE_SETTINGS_PER_FIELD.
+- Virtual servers: no NEN on the demo PCE, so no discovered virtual server;
+  acceptance test gated on ILLUMIO_DISCOVERED_VIRTUAL_SERVER_HREF.

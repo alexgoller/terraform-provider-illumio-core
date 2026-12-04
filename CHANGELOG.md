@@ -23,6 +23,21 @@ FEATURES:
   `illumio-core_virtual_server` (by `href` or `name`) and
   `illumio-core_virtual_servers` data sources. Provision it like any other
   policy object with `illumio-core_provisioning`.
+* `illumio-core_label_mapping_rule` manages one ordered label mapping rule: the
+  condition as the PCE API's JSON `expression` (it nests arbitrarily), the
+  labels assigned by href or by key and value, `overwrite`, `enabled` and
+  `position` in the evaluation order. `illumio-core_label_mapping_rules` lists
+  them in order. Running the rules stays an action of the PCE.
+* `illumio-core_report_schedule` (recurring reports, with the template's JSON
+  `report_parameters`) and `illumio-core_inactive_ven_cleanup_schedule`, each
+  with a listing data source.
+* `illumio-core_core_service_type` tunes how core service detection recognises
+  one built-in type (ports, suggested labels, priority); `illumio-core_core_service_types`
+  lists them. Needs the `core_services` feature.
+* Read-only data sources: `illumio-core_kubernetes_workloads`,
+  `illumio-core_product_version`, `illumio-core_policy_check` (which rules
+  allow or deny one connection; pairs well with a `check` block) and
+  `illumio-core_rule_search`.
 * `illumio-core_essential_service_rules` data source: the built-in DNS, DHCP,
   IPsec, ICMPv6 and traceroute rules of a policy version, with whether each is
   enabled and editable. The API reference documents no write for them.

@@ -1,56 +1,28 @@
-# PCE coverage, tiers 1 and 2
+# PCE coverage, round 2 (tiers 3, 4, 6 of the coverage map)
 
-From the API coverage map (artifact "Illumio API Coverage Map", 2026-12-04).
-Source of truth: Core 26.1 OpenAPI schema + JSON schema bundle
-(product-docs-repo.illumio.com/Tech-Docs/Core/26.1/REST-APIs/), live PCE 26.40.2.
-
-## Tier 1: PCE settings singletons
-
-- [x] `illumio-core_pce_settings` (GET/PUT /orgs/{id}/settings) + ds
-- [x] `illumio-core_report_settings` (/settings/reports) + ds
-- [x] `illumio-core_report_template` (per template_type) + ds `report_templates`
-- [x] `illumio-core_pce_trusted_proxy_ips` (/settings/trusted_proxy_ips) + ds
-- [x] `illumio-core_optional_feature` (per feature) + ds `optional_features`
-- [x] `illumio-core_default_ven_release` (/software/ven/releases/default(s)) + ds `ven_releases`
-
-## Tier 2: policy objects
-
-- [x] `illumio-core_virtual_server` + ds (one, many)
-- [x] ~~`illumio-core_secure_connect_gateway`~~ no request schema in any reference (26.1, 25.4, 22.5); left out
-- [x] `illumio-core_essential_service_rules` data source (GET only is documented)
-
-## Design
-
-- Reuse the Console settings framework: generalise it over a client getter and
-  a path builder so PCE singletons (org-scoped paths) use the same table-driven
-  resource + data source.
-- Policy objects follow enforcement_boundary / virtual_service conventions:
-  href as id, draft pversion, update_type exposed, provisioning via
-  `illumio-core_provisioning`.
-- Unit tests: a small fake PCE (httptest) in the same style as the fake Console.
-- Live: the SaaS demo PCE for settings (write back current values), secure connect
-  gateway CRUD, essential service rules toggle on a non-readonly rule;
-  virtual servers need a discovered virtual server (none on the demo PCE) so
-  acceptance test is gated.
-
-## Steps
-
-- [x] schemas from the bundle, field tables
-- [x] framework generalisation
-- [x] resources + data sources
-- [x] provider registration, fake PCE, unit tests
-- [x] acceptance tests (live)
-- [x] docs, examples, CHANGELOG
-- [ ] PR
+- [x] `illumio-core_label_mapping_rule` + ds: JSON `expression`, assignments by
+  href or key/value, `enabled`, `overwrite`, `position` via /reorder
+- [x] `illumio-core_report_schedule` + ds (JSON `report_parameters`)
+- [x] `illumio-core_inactive_ven_cleanup_schedule` + ds
+- [x] `illumio-core_core_service_type` + ds (`provider` is a reserved name →
+  `is_provider`)
+- [x] ds `kubernetes_workloads`, `product_version`, `policy_check`, `rule_search`
+- [x] fake PCE round 2, unit tests
+- [x] live: label mapping rule CRUD + reorder + import, both schedules CRUD +
+  import, read-only data sources — PASS on the SaaS demo PCE
+- [x] docs, examples (12 dirs validate), CHANGELOG, README
+- [ ] PR, CI, merge
 
 ## Review
 
-- Live (SaaS demo PCE 26.40): trusted_proxy_ips, optional_feature,
-  default_ven_release resources and all nine new data sources pass, re-plan
-  empty, imports verified.
-- Live refusals: PUT /orgs/{org}/settings → 500 for every field alone, even the
-  current value; PUT /settings/reports and /report_templates/{type} → 403.
-  Resources kept (schema-faithful, unit tested), descriptions carry the caveat,
-  live tests opt-in via ILLUMIO_PCE_SETTINGS_WRITE / ILLUMIO_PCE_SETTINGS_PER_FIELD.
-- Virtual servers: no NEN on the demo PCE, so no discovered virtual server;
-  acceptance test gated on ILLUMIO_DISCOVERED_VIRTUAL_SERVER_HREF.
+- Recursive `expression` and per-template `report_parameters` are JSON string
+  attributes with semantic diff suppression; the SDK v2 cannot express them
+  as blocks. Documented with the leaf/node shapes.
+- Live findings: the cleanup schedule object carries no `uuid` (derived from
+  the href); `policy_check` between two workloads needs `network_type`, which
+  the PCE accepts as `brn` or `non_brn` only and refuses for external IPs, so
+  the data source fills `brn` in when neither end is external.
+- Core service types: the demo PCE reports core services disabled, so only
+  unit tested; acceptance test opt-in via ILLUMIO_CORE_SERVICES_ENABLED.
+- Still open from the map: tier 5 (on-prem PCE RBAC), tier 7 (NEN, network
+  devices, SLBs), SecureConnect gateways (no documented body).

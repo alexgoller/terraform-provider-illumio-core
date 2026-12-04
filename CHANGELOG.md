@@ -1,3 +1,41 @@
+## 2.5.0 (Unreleased)
+
+FEATURES:
+
+* PCE organization settings, each a singleton resource with a matching data
+  source, on the same table-driven framework as the Console settings:
+  `illumio-core_pce_settings` (`/orgs/{org}/settings`: API key lifetimes, the
+  label maker schedule, ruleset display, VEN tamper protection, the ransomware
+  dashboard asset count), `illumio-core_report_settings` and
+  `illumio-core_trusted_proxy_ips`. Only the fields written in the configuration
+  are sent, so untouched settings never drift; the trusted proxy list is
+  replaced as a whole.
+* `illumio-core_report_template` enables or disables one of the PCE's built-in
+  report templates; `illumio-core_report_templates` lists them.
+* `illumio-core_optional_feature` switches one optional feature of the PCE,
+  with the unlock `key` the two client-rule features need;
+  `illumio-core_optional_features` lists them all.
+* `illumio-core_default_ven_release` sets the VEN release new workloads pair
+  with, for every VEN type or per type; `illumio-core_ven_releases` lists the
+  VEN library.
+* `illumio-core_virtual_server` manages the security policy object for a load
+  balancer VIP discovered through a Network Enforcement Node, with
+  `illumio-core_virtual_server` (by `href` or `name`) and
+  `illumio-core_virtual_servers` data sources. Provision it like any other
+  policy object with `illumio-core_provisioning`.
+* `illumio-core_essential_service_rules` data source: the built-in DNS, DHCP,
+  IPsec, ICMPv6 and traceroute rules of a policy version, with whether each is
+  enabled and editable. The API reference documents no write for them.
+
+Verified on a SaaS PCE (26.40): trusted proxy IPs, optional features and the
+default VEN release apply with an empty re-plan, and every data source reads.
+The same PCE answered 500 to every `PUT /orgs/{org}/settings` and 403 to the
+report settings and templates, whatever the body, so those three resources are
+documented with that caveat and their live tests are opt-in
+(`ILLUMIO_PCE_SETTINGS_WRITE=1`). SecureConnect gateways are provisionable
+objects the API reference names but never documents a request body for, so
+they stay out until Illumio documents them.
+
 ## 2.4.0 (December 4, 2026)
 
 FEATURES:

@@ -13,14 +13,16 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 
+	"github.com/illumio/terraform-provider-illumio-core/client"
 	"github.com/illumio/terraform-provider-illumio-core/models"
 )
 
-// The tenant settings of the Illumio Console (/settings/...) are singletons:
+// The tenant settings of the Illumio Console (/settings/...) and the
+// organisation settings of the PCE (/orgs/{org}/settings...) are singletons:
 // each has a GET and a PUT, nothing is ever created or deleted. One framework
 // turns a field table into a resource (Create and Update both PUT, Read GETs,
 // Delete only forgets) and into the matching read-only data source, so the
-// eight settings endpoints differ only in their fields.
+// settings endpoints differ only in their fields and in which host they live on.
 
 // consoleFieldMode says when a field is written to the Console.
 type consoleFieldMode int
@@ -50,22 +52,61 @@ type consoleField struct {
 	asString bool
 	// flatten overrides the default read for nested shapes.
 	flatten func(data *gabs.Container) interface{}
+	// expand overrides the default request value for nested shapes.
+	expand func(v interface{}) interface{}
 }
 
 type consoleSettings struct {
 	// name is the resource suffix, e.g. "api_key_settings".
 	name string
-	// path is the endpoint under /api/public/v3.
+	// path is the endpoint under /api/public/v3, or for a PCE setting the
+	// path under /api/v2 with %d for the org id.
 	path        string
 	noun        string
 	description string
 	fields      []consoleField
+	// pce marks a setting of the PCE rather than the Console: it uses the PCE
+	// client, is named illumio-core_<name>, and its id is its href.
+	pce bool
 }
 
-func (s consoleSettings) resourceName() string { return "illumio-core_console_" + s.name }
+func (s consoleSettings) resourceName() string {
+	if s.pce {
+		return "illumio-core_" + s.name
+	}
+	return "illumio-core_console_" + s.name
+}
 
-// id is the fixed resource id: there is exactly one of each setting.
+// client picks the host the setting lives on.
+func (s consoleSettings) client(m interface{}) (*client.V2, diag.Diagnostics) {
+	if !s.pce {
+		return consoleClient(m, s.resourceName())
+	}
+	pConfig, _ := m.(Config)
+	if pConfig.IllumioClient == nil {
+		return nil, diag.Errorf("[%s] the PCE client is not configured", s.resourceName())
+	}
+	return pConfig.IllumioClient, nil
+}
+
+// endpoint is the request path for this client.
+func (s consoleSettings) endpoint(c *client.V2) string {
+	if s.pce {
+		return fmt.Sprintf(s.path, c.OrgID)
+	}
+	return s.path
+}
+
+// id is the fixed resource id: there is exactly one of each setting. A PCE
+// setting is identified by its href, like every other PCE object.
 func (s consoleSettings) id() string { return strings.TrimPrefix(s.path, "/") }
+
+func (s consoleSettings) idFor(c *client.V2) string {
+	if s.pce {
+		return s.endpoint(c)
+	}
+	return s.id()
+}
 
 func (s consoleSettings) resourceSchema() map[string]*schema.Schema {
 	out := map[string]*schema.Schema{}
@@ -119,10 +160,8 @@ func (s consoleSettings) resource() *schema.Resource {
 		UpdateContext: s.update,
 		DeleteContext: s.delete,
 		SchemaVersion: 1,
-		Description: s.description + " There is one per tenant, so this resource is a singleton: creating it " +
-			"writes the configured values, destroying it only removes it from state and leaves the " +
-			"Console as it is. Requires `console_host` on the provider.",
-		Schema: s.resourceSchema(),
+		Description:   s.description + s.singletonNote(),
+		Schema:        s.resourceSchema(),
 		Importer: &schema.ResourceImporter{
 			StateContext: schema.ImportStatePassthroughContext,
 		},
@@ -133,9 +172,26 @@ func (s consoleSettings) dataSource() *schema.Resource {
 	return &schema.Resource{
 		ReadContext:   s.readDataSource,
 		SchemaVersion: 1,
-		Description:   s.description + " Requires `console_host` on the provider.",
+		Description:   s.description + s.hostNote(),
 		Schema:        s.dataSourceSchema(),
 	}
+}
+
+func (s consoleSettings) hostNote() string {
+	if s.pce {
+		return ""
+	}
+	return " Requires `console_host` on the provider."
+}
+
+func (s consoleSettings) singletonNote() string {
+	host := "Console"
+	if s.pce {
+		host = "PCE"
+	}
+	return fmt.Sprintf(" There is one per %s, so this resource is a singleton: creating it writes the configured "+
+		"values, destroying it only removes it from state and leaves the %s as it is.%s",
+		map[bool]string{true: "organization", false: "tenant"}[s.pce], host, s.hostNote())
 }
 
 // body builds the PUT body from the configuration.
@@ -156,6 +212,9 @@ func (s consoleSettings) body(d *schema.ResourceData) models.ConsoleFields {
 }
 
 func (s consoleSettings) requestValue(f consoleField, v interface{}) interface{} {
+	if f.expand != nil {
+		return f.expand(v)
+	}
 	switch f.schema.Type {
 	case schema.TypeSet:
 		return setToStrings(v)
@@ -212,13 +271,20 @@ func (s consoleSettings) setState(d *schema.ResourceData, data *gabs.Container) 
 	}
 }
 
+func (s consoleSettings) host() string {
+	if s.pce {
+		return "PCE"
+	}
+	return "Console"
+}
+
 func (s consoleSettings) put(d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	console, diags := consoleClient(m, s.resourceName())
+	c, diags := s.client(m)
 	if diags.HasError() {
 		return diags
 	}
-	if _, err := console.Update(s.path, s.body(d)); err != nil {
-		return diag.FromErr(fmt.Errorf("updating Console %s: %w", s.noun, err))
+	if _, err := c.Update(s.endpoint(c), s.body(d)); err != nil {
+		return diag.FromErr(fmt.Errorf("updating %s %s: %w", s.host(), s.noun, err))
 	}
 	return nil
 }
@@ -227,21 +293,20 @@ func (s consoleSettings) create(ctx context.Context, d *schema.ResourceData, m i
 	if diags := s.put(d, m); diags.HasError() {
 		return diags
 	}
-	d.SetId(s.id())
 	return s.read(ctx, d, m)
 }
 
 func (s consoleSettings) read(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	console, diags := consoleClient(m, s.resourceName())
+	c, diags := s.client(m)
 	if diags.HasError() {
 		return diags
 	}
-	_, data, err := console.Get(s.path, nil)
+	_, data, err := c.Get(s.endpoint(c), nil)
 	if err != nil {
-		return diag.FromErr(fmt.Errorf("reading Console %s: %w", s.noun, err))
+		return diag.FromErr(fmt.Errorf("reading %s %s: %w", s.host(), s.noun, err))
 	}
 	// Any import id is accepted; the real id is fixed.
-	d.SetId(s.id())
+	d.SetId(s.idFor(c))
 	s.setState(d, data)
 	return nil
 }
@@ -256,7 +321,7 @@ func (s consoleSettings) update(ctx context.Context, d *schema.ResourceData, m i
 // delete forgets the settings. They cannot be removed from the Console and
 // resetting them to some default would be a change nobody asked for.
 func (s consoleSettings) delete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	log.Printf("[WARN] %s: the Console %s cannot be deleted; removing it from state only", s.resourceName(), s.noun)
+	log.Printf("[WARN] %s: the %s %s cannot be deleted; removing it from state only", s.resourceName(), s.host(), s.noun)
 	d.SetId("")
 	return nil
 }

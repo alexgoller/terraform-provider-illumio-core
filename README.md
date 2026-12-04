@@ -52,6 +52,8 @@ The provider can be used to manage policy and objects within the Illumio Policy 
 - Policy Provisioning *(this fork)*
 - Illumio Console users, external groups, service accounts and access restrictions, with their roles *(this fork)*
 - Illumio Console API keys and tenant settings: password policy, SAML, OIDC, passkeys, sessions, trusted proxies *(this fork)*
+- PCE organization, report and trusted proxy settings, report templates, optional features, default VEN release *(this fork)*
+- Virtual servers (load balancer VIPs behind a NEN) and the essential service rules *(this fork)*
 
 See [the documentation site](https://alexgoller.github.io/terraform-provider-illumio-core/) for a more comprehensive list. Documentation for the upstream provider, without this fork's additions, is on the [Terraform Registry](https://registry.terraform.io/providers/illumio/illumio-core/latest/docs).  
 

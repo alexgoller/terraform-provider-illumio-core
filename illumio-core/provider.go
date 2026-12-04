@@ -174,6 +174,10 @@ func Provider() *schema.Provider {
 			"illumio-core_console_service_account_api_key":    resourceIllumioConsoleServiceAccountAPIKey(),
 			"illumio-core_console_user_api_key":               resourceIllumioConsoleUserAPIKey(),
 			"illumio-core_console_access_restriction":         resourceIllumioConsoleAccessRestriction(),
+			"illumio-core_virtual_server":                     resourceIllumioVirtualServer(),
+			"illumio-core_report_template":                    resourceIllumioReportTemplate(),
+			"illumio-core_optional_feature":                   resourceIllumioOptionalFeature(),
+			"illumio-core_default_ven_release":                resourceIllumioDefaultVENRelease(),
 		},
 		DataSourcesMap: map[string]*schema.Resource{
 			"illumio-core_firewall_settings":                   datasourceIllumioFirewallSettings(),
@@ -226,6 +230,12 @@ func Provider() *schema.Provider {
 			"illumio-core_console_roles":                       datasourceIllumioConsoleRoles(),
 			"illumio-core_console_api_keys":                    datasourceIllumioConsoleAPIKeys(),
 			"illumio-core_console_user_api_keys":               datasourceIllumioConsoleUserAPIKeys(),
+			"illumio-core_virtual_server":                      datasourceIllumioVirtualServer(),
+			"illumio-core_virtual_servers":                     datasourceIllumioVirtualServers(),
+			"illumio-core_report_templates":                    datasourceIllumioReportTemplates(),
+			"illumio-core_optional_features":                   datasourceIllumioOptionalFeatures(),
+			"illumio-core_ven_releases":                        datasourceIllumioVENReleases(),
+			"illumio-core_essential_service_rules":             datasourceIllumioEssentialServiceRules(),
 		},
 		ConfigureContextFunc: providerConfigure,
 	}
@@ -236,6 +246,12 @@ func Provider() *schema.Provider {
 		p.ResourcesMap[name] = r
 	}
 	for name, ds := range consoleSettingsDataSources() {
+		p.DataSourcesMap[name] = ds
+	}
+	for name, r := range pceSettingsResources() {
+		p.ResourcesMap[name] = r
+	}
+	for name, ds := range pceSettingsDataSources() {
 		p.DataSourcesMap[name] = ds
 	}
 	for _, kind := range []consoleObjectKind{consoleExternalGroupKind, consoleServiceAccountKind, consoleAccessRestrictionKind} {

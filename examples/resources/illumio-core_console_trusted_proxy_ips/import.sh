@@ -1,0 +1,1 @@
+terraform import illumio-core_console_trusted_proxy_ips.tenant settings/trusted_proxy_ips

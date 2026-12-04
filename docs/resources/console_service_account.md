@@ -2,12 +2,12 @@
 page_title: "illumio-core_console_service_account Resource - terraform-provider-illumio-core"
 subcategory: ""
 description: |-
-  Manages a service account of the Illumio Console together with its first API key. The key's secret is returned once, at creation, and is kept in Terraform state as a sensitive value; it cannot be read back from the Console. Requires console_host on the provider.
+  Manages a service account of the Illumio Console together with its first API key. The key's secret is returned once, at creation, and is kept in Terraform state as a sensitive value; it cannot be read back from the Console. A service account that already exists with the same name is adopted rather than duplicated, without a new key. Requires console_host on the provider.
 ---
 
 # illumio-core_console_service_account (Resource)
 
-Manages a service account of the Illumio Console together with its first API key. The key's `secret` is returned once, at creation, and is kept in Terraform state as a sensitive value; it cannot be read back from the Console. Requires `console_host` on the provider.
+Manages a service account of the Illumio Console together with its first API key. The key's `secret` is returned once, at creation, and is kept in Terraform state as a sensitive value; it cannot be read back from the Console. A service account that already exists with the same name is adopted rather than duplicated, without a new key. Requires `console_host` on the provider.
 
 ~> This resource talks to the **Illumio Console** REST API
 (`https://<tenant>.illumio.ai/api/public/v3`), not to the PCE. Set `console_host`

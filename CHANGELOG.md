@@ -50,9 +50,53 @@ FEATURES:
   key needs the Owner role there. Without `console_host` the Console resources
   fail with a message naming the argument; nothing else changes.
 
+* The rest of the Illumio Console REST API, so that everything the Console
+  reference documents can be managed or referenced from Terraform:
+
+  - `illumio-core_console_access_restriction` — a named list of IP addresses
+    and CIDR blocks (`ips`, with `enforcement_exclusions`) that users, service
+    accounts and API keys can be bound to by id.
+  - `illumio-core_console_service_account_api_key` — an additional key for an
+    existing service account, for rotation; a service account holds at most two
+    unexpired keys. Imported as `service_account_id/key_id`.
+  - `illumio-core_console_user_api_key` — an API key of the user the provider
+    authenticates as, with `name` and `description`; the Console only lets a
+    user manage their own keys. Imported as `user_id/key_id`.
+  - Tenant settings, one singleton resource each, with a matching data source:
+    `illumio-core_console_api_key_settings`, `illumio-core_console_trusted_proxy_ips`,
+    `illumio-core_console_password_policy`, `illumio-core_console_saml_settings`,
+    `illumio-core_console_oidc_settings`, `illumio-core_console_passkey_settings`,
+    `illumio-core_console_authentication_settings` and
+    `illumio-core_console_session_settings`. Creating one writes the configured
+    values, destroying it only forgets it. Where the Console keeps an omitted
+    field, only the fields written in the configuration are sent, so an
+    explicit `false` or `0` is honoured and untouched fields do not drift. The
+    OIDC `client_secret` is write-only, as it is in the Console.
+  - Data sources for every object that can be referenced:
+    `illumio-core_console_external_group` (by `id`, `name` or `claim`) and
+    `illumio-core_console_external_groups`, `illumio-core_console_service_account`
+    (by `id` or `name`, with its keys) and `illumio-core_console_service_accounts`,
+    `illumio-core_console_access_restriction` (by `id` or `name`) and
+    `illumio-core_console_access_restrictions`, `illumio-core_console_api_keys`
+    (the tenant's keys for one account type, paged and filterable by state,
+    owner or role) and `illumio-core_console_user_api_keys`.
+
+  The one-shot user actions (resend invitation, passkey restore, Okta password
+  reset) are mails, not state, and have no resource.
+
+* Console objects that already exist are adopted instead of failing. When a
+  create answers 409 because a user with that email, an external group with
+  that claim, a service account or an access restriction with that name is
+  already there, the resource takes the existing object's id and updates it to
+  match the configuration, so no `terraform import` is needed for anything made
+  in the Console before Terraform. An adopted service account has no new key,
+  so its `secret` is empty.
+
 * The HTTP client now parses the `Content-Type` media type instead of comparing
   it literally, so `application/json; charset=utf-8` is accepted, and maps an
-  HTTP 409 to the same conflict error a PCE 406 duplicate produces.
+  HTTP 409 to the same conflict error a PCE 406 duplicate produces. Numbers the
+  Console returns as strings (the API key settings, the trusted proxy limit)
+  are read either way.
 
 ## 2.3.0 (September 11, 2026)
 

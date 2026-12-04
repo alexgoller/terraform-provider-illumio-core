@@ -73,14 +73,15 @@ provider "illumio-core" {
 }
 ```
 
-### Illumio Console (users and permissions)
+### Illumio Console (users, permissions and tenant settings)
 
-Users, their roles, external (identity provider) groups and service accounts are
-not PCE objects: they are managed by the **Illumio Console** through its own REST
-API at `https://<tenant>.illumio.ai/api/public/v3`. The Console URL is tenant
-specific and cannot be derived from the PCE host, so it is a separate provider
-argument, `console_host`. The same API key is used for both; it must hold the
-Owner role in the Console.
+Users, their roles, external (identity provider) groups, service accounts, API
+keys, access restrictions and the tenant's authentication and session settings
+are not PCE objects: they are managed by the **Illumio Console** through its own
+REST API at `https://<tenant>.illumio.ai/api/public/v3`. The Console URL is
+tenant specific and cannot be derived from the PCE host, so it is a separate
+provider argument, `console_host`. The same API key is used for both; it must
+hold the Owner role in the Console.
 
 ```terraform
 terraform {
@@ -107,6 +108,14 @@ provider "illumio-core" {
 data sources. Configurations that manage PCE policy alone can leave it unset.
 The Console API is available to tenants on `illumio.ai`, not on
 `console.illum.io`.
+
+Console objects that already exist are adopted: a `illumio-core_console_user`
+whose email, an external group whose claim, a service account or access
+restriction whose name is already in the Console takes that object over and
+updates it to match, so nothing has to be imported first. The tenant settings
+(`illumio-core_console_password_policy`, `illumio-core_console_saml_settings`
+and the rest) are singletons: creating one writes the values, destroying it only
+forgets it.
 
 ## Example Usage
 

@@ -1,0 +1,1 @@
+terraform import illumio-core_console_authentication_settings.tenant settings/authentication

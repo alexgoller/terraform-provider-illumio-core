@@ -1,0 +1,1 @@
+terraform import illumio-core_console_passkey_settings.tenant settings/authentication/passkey

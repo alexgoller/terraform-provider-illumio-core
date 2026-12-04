@@ -2,12 +2,12 @@
 page_title: "illumio-core_console_external_group Resource - terraform-provider-illumio-core"
 subcategory: ""
 description: |-
-  Manages an external group of the Illumio Console: a mapping from a group claim sent by the tenant's identity provider to a set of roles. A user who signs in as a member of the group named in claim receives the group's roles. Requires console_host on the provider.
+  Manages an external group of the Illumio Console: a mapping from a group claim sent by the tenant's identity provider to a set of roles. A user who signs in as a member of the group named in claim receives the group's roles. A group that already exists with the same claim is adopted rather than duplicated. Requires console_host on the provider.
 ---
 
 # illumio-core_console_external_group (Resource)
 
-Manages an external group of the Illumio Console: a mapping from a group claim sent by the tenant's identity provider to a set of roles. A user who signs in as a member of the group named in `claim` receives the group's roles. Requires `console_host` on the provider.
+Manages an external group of the Illumio Console: a mapping from a group claim sent by the tenant's identity provider to a set of roles. A user who signs in as a member of the group named in `claim` receives the group's roles. A group that already exists with the same claim is adopted rather than duplicated. Requires `console_host` on the provider.
 
 ~> This resource talks to the **Illumio Console** REST API
 (`https://<tenant>.illumio.ai/api/public/v3`), not to the PCE. Set `console_host`

@@ -25,7 +25,8 @@ func resourceIllumioConsoleExternalGroup() *schema.Resource {
 		SchemaVersion: 1,
 		Description: "Manages an external group of the Illumio Console: a mapping from a group claim sent by " +
 			"the tenant's identity provider to a set of roles. A user who signs in as a member of the group " +
-			"named in `claim` receives the group's roles. Requires `console_host` on the provider.",
+			"named in `claim` receives the group's roles. A group that already exists with the same claim is " +
+			"adopted rather than duplicated. Requires `console_host` on the provider.",
 
 		Schema: map[string]*schema.Schema{
 			"name": {
@@ -63,16 +64,18 @@ func resourceIllumioConsoleExternalGroupCreate(ctx context.Context, d *schema.Re
 		RolesAndScopes: &grants,
 	}
 
-	_, data, err := console.Create("/external_groups", group)
+	_, id, adopted, err := consoleCreateOrAdopt(console, "/external_groups", group, func() (string, error) {
+		return consoleFindByField(console, "/external_groups", "external_groups", "claim", group.Claim)
+	})
 	if err != nil {
 		return diag.FromErr(fmt.Errorf("creating Console external group %s: %w", group.Name, err))
 	}
-	id := gabsString(data, "id")
-	if id == "" {
-		return diag.Errorf("[%s] the Console returned no id for external group %s: %s", consoleExternalGroupResourceName, group.Name, data.String())
-	}
 	d.SetId(id)
 
+	if adopted {
+		// The update replaces name and roles, which is all a group has.
+		return resourceIllumioConsoleExternalGroupUpdate(ctx, d, m)
+	}
 	return resourceIllumioConsoleExternalGroupRead(ctx, d, m)
 }
 

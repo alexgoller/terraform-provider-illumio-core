@@ -1,0 +1,1 @@
+terraform import illumio-core_console_session_settings.tenant settings/session

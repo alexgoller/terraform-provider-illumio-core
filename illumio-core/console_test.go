@@ -32,6 +32,13 @@ func applyConfig(t *testing.T, r *schema.Resource, state *terraform.InstanceStat
 		if diff == nil {
 			return state
 		}
+		// Terraform hands the provider the configuration as written, which
+		// is what isConfigured reads; the SDK's Diff does not fill it in.
+		rawConfig, err := schema.JSONMapToStateValue(raw, r.CoreConfigSchema())
+		if err != nil {
+			t.Fatalf("raw config: %v", err)
+		}
+		diff.RawConfig = rawConfig
 	}
 
 	newState, diags := r.Apply(ctx, state, diff, meta)
@@ -272,16 +279,38 @@ func TestConsoleUserRemovedOutOfBand(t *testing.T) {
 	}
 }
 
-func TestConsoleUserDuplicateIsConflict(t *testing.T) {
-	_, meta := newFakeConsole(t)
+// A user who already exists in the Console is adopted on create instead of
+// failing with a 409 and demanding terraform import, and is brought in line
+// with the configuration.
+func TestConsoleUserDuplicateIsAdopted(t *testing.T) {
+	fake, meta := newFakeConsole(t)
 	r := resourceIllumioConsoleUser()
-	config := map[string]interface{}{"email": "ada@example.com", "first_name": "Ada", "last_name": "Lovelace"}
-	applyConfig(t, r, nil, config, meta)
+	existing := applyConfig(t, r, nil, map[string]interface{}{
+		"email": "ada@example.com", "first_name": "Ada", "last_name": "Lovelace",
+		"roles_and_scopes": []interface{}{grant("owner")},
+	}, meta)
 
-	d := schema.TestResourceDataRaw(t, r.Schema, config)
-	diags := r.CreateContext(context.Background(), d, meta)
-	if !diags.HasError() || !strings.Contains(diags[0].Summary, "conflict") {
-		t.Errorf("expected a conflict error, got %v", diags)
+	fake.requests = nil
+	adopted := applyConfig(t, r, nil, map[string]interface{}{
+		"email": "ADA@example.com", "first_name": "Augusta", "last_name": "King", "type": "external", "locked": true,
+		"roles_and_scopes": []interface{}{grant("read_only")},
+	}, meta)
+
+	if adopted.ID != existing.ID {
+		t.Fatalf("adopted id %q, existing %q", adopted.ID, existing.ID)
+	}
+	if len(fake.users) != 1 {
+		t.Errorf("a duplicate user was created: %d users", len(fake.users))
+	}
+	u := fake.users[existing.ID]
+	if u["first_name"] != "Augusta" || u["locked"] != true || u["type"] != "external" {
+		t.Errorf("adopted user not updated to the configuration: %v", u)
+	}
+	if roles := u["roles_and_scopes"].([]interface{}); len(roles) != 1 || roles[0].(map[string]interface{})["role"].(map[string]interface{})["id"] != "read_only" {
+		t.Errorf("adopted roles = %v", roles)
+	}
+	if adopted.Attributes["first_name"] != "Augusta" || adopted.Attributes["locked"] != "true" {
+		t.Errorf("state after adoption: %v", adopted.Attributes)
 	}
 }
 

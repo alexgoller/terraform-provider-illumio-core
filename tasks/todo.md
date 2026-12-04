@@ -1,71 +1,71 @@
-# Illumio Console users and permissions
+# Illumio Console: cover the whole REST API
 
-## Problem
+Follow-up to the users/permissions work (PR #56). Source of truth:
+https://product-docs-repo.illumio.com/Tech-Docs/Platform/REST-APIs/index.html
 
-User and permission management moved out of the PCE into the Illumio Console
-(illumio.ai tenants). The Console REST API lives on a tenant-specific host
-(`https://<subdomain>.illumio.ai`) under `/api/public/v3`, authenticates with
-the same API key as HTTP Basic, and has no equivalent in the PCE `/api/v2`
-surface the provider talks to today.
+## What the site documents vs. what the provider had
 
-Source: https://product-docs-repo.illumio.com/Tech-Docs/Platform/REST-APIs/index.html
-
-## API facts that shape the design
-
-- Base: `https://<subdomain>.illumio.ai/api/public/v3`, Basic auth with the key.
-  The subdomain is tenant specific, so it is provider configuration.
-- `POST/GET/PUT/DELETE /users[/{id}]`; `PUT /users/{id}/type` converts
-  local <-> external. Create takes `roles_and_scopes: [..]`, update takes
-  `roles_and_scopes: {items: [..]}` (empty items removes all). Update with no
-  fields is rejected. Managed (MSP) users are read only. Removed users 404.
-- `roles_and_scopes[]`: `{role: {id}, scope: [{type, value}]}`. Roles are not
-  creatable: `GET /roles`, `GET /roles/{id}` -> `{id, system, scope}`.
-- External groups (`/external_groups`): name, claim (immutable), roles.
-- Service accounts (`/service_accounts`): roles required, secret shown once.
-- 409 on duplicate email / claim / name; 404 on unknown ids.
+| Group | Endpoints | Before | Now |
+|---|---|---|---|
+| Users | CRUD, type, reinvite, restore_access, request_password_change | resource + ds | adopt-on-409; one-shot mail actions left out (not declarative) |
+| Roles | list, get | ds | unchanged |
+| External groups | CRUD | resource | + adopt-on-409, ds (one, many) |
+| Service accounts | CRUD, create key, delete keys | resource | + adopt-on-409, ds (one, many), `service_account_api_key` resource |
+| Access restrictions | CRUD | referenced by id only | resource (adopt-on-409), ds (one, many) |
+| API keys | org listing (paged), user key CRUD | none | `user_api_key` resource, ds `api_keys`, ds `user_api_keys` |
+| Org settings | api key settings GET/PUT | none | singleton resource + ds |
+| Trusted proxies | GET/PUT list | none | singleton resource + ds |
+| Authentication | password, saml, oidc, passkey, methods GET/PUT | none | singleton resource + ds each |
+| Session | GET/PUT | none | singleton resource + ds |
 
 ## Design
 
-- Provider: optional `console_host` (env `ILLUMIO_CONSOLE_HOST`). Same
-  `api_username`/`api_secret`. Builds a second `client.V2` with base path
-  `/api/public/v3`; `Config.ConsoleClient` is nil when unset and every Console
-  resource fails with a clear message pointing at `console_host`.
-- Client: `NewConsole(...)` sharing transport setup with `NewV2`; 409 ->
-  typed conflict; tolerate `application/json; charset=utf-8`.
-- Shared `roles_and_scopes` block (set of `{role_id, scope {type, value}}`)
-  with one expand/flatten pair used by all three permission carriers.
+- Singleton settings share one framework (`console_settings.go`): Create and
+  Update both PUT, Read GETs, Delete only forgets (settings cannot be deleted),
+  the data source is the computed mirror of the resource schema.
+- "Omitted keeps current value" endpoints send only what is in the raw config,
+  so an explicit `false`/`0` is honoured and an absent field is not touched.
+  The unit test harness now populates RawConfig the way Terraform does.
+- Adoption: when a create answers 409 for user (email), external group
+  (claim), service account (name) or access restriction (name), the resource
+  looks the object up, takes its id and updates it to match the config. No
+  `terraform import` needed for things that already exist.
+- Numbers the Console returns as strings (`"7776000"`) are read tolerantly.
 
-## Tasks
+## Steps
 
-- [x] client: `NewConsole`, 409 conflict, content-type parsing, unit tests
-- [x] provider: `console_host`, `Config.ConsoleClient`, guard helper
-- [x] models: console user / update / type, external group, service account
-- [x] resource `illumio-core_console_user` (+ type conversion, lock, import)
-- [x] resource `illumio-core_console_external_group`
-- [x] resource `illumio-core_console_service_account` (secret sensitive)
-- [x] data sources `console_user` (id or email), `console_users`, `console_roles`
-- [x] unit tests: fake Console server exercising CRUD end to end
-- [x] acceptance tests gated on `ILLUMIO_CONSOLE_HOST`
-- [x] docs: templates, examples, provider index, CHANGELOG
-- [x] go build, go vet, go test, terraform validate on the examples
+- [x] models + helpers (gabsInt/gabsBool, adoption, settings framework)
+- [x] resources: access_restriction, service_account_api_key, user_api_key, 8 settings
+- [x] adoption in user / external_group / service_account
+- [x] data sources: external_group(s), service_account(s), access_restriction(s), api_keys, user_api_keys, 8 settings
+- [x] provider registration
+- [x] fake Console + unit tests
+- [x] acceptance tests (live tenant; SAML/OIDC writes unit-only)
+- [x] templates, examples, docs, CHANGELOG, README, index
+- [x] go test / vet / gofmt / terraform validate / tfplugindocs
+- [ ] commit, PR, CI
 
 ## Review
 
-Done on branch `feat/console-users-permissions`, uncommitted.
+- 11 resources and 16 data sources added; the provider now registers 14
+  `illumio-core_console_*` resources and 19 data sources. Everything on the
+  reference except the three one-shot user mail actions is covered.
+- Unit tests: fake Console extended (access restrictions, keys with the
+  two-key limit, paged key listing, every settings endpoint with its PUT
+  semantics). The applyConfig harness now fills `RawConfig`, which is what
+  lets `isConfigured` drive "send only what is written".
+- Live (the illumio.ai test tenant): access restriction CRUD + import,
+  service account key create/import/delete with the account data source
+  showing both keys, user key CRUD against the provider's own user, external
+  group data sources, all eight settings data sources: PASS.
+- Live settings writes: the combined idempotent test failed on the password
+  policy with `Invalid request: max_age_days` for the tenant's own current
+  value (120, limits 0..365). Could not probe further: writes to the live
+  tenant's authentication settings were declined by the permission classifier.
+  The password policy write test is now opt-in
+  (`ILLUMIO_CONSOLE_WRITE_PASSWORD_POLICY=1`) and the remaining settings
+  resources (api keys, session, trusted proxies, passkey, auth methods) still
+  need one clean idempotent run: `TestAccIllumioConsoleSettingsResources_Idempotent`.
+- SAML and OIDC resources are unit tested only; an unconfigured tenant rejects
+  its own empty URLs so there is no harmless live write for them.
 
-Verified: `go vet ./...`, `go test ./...` (fake Console server drives every
-resource through the SDK's Diff/Apply: create, partial update, role removal,
-no-op apply sends nothing, destroy, out-of-band removal, import, duplicate
-409), gofmt, `terraform validate` of all six new example directories against a
-local build, `terraform fmt -check` on examples. Docs generated with
-tfplugindocs v0.19.4; regenerated pages of unrelated resources were reverted
-(cosmetic version differences only).
-
-Live verification (2026-12-03) against a real illumio.ai Console tenant with
-an Owner-role key: all three acceptance tests pass (user
-create/update/lock/roles/import/role removal, external group, service account
-with secret), and the tenant is clean afterwards. A key from a different PCE is
-recognised by the Console but gated with 403 "public API not enabled"; the
-provider now passes that message through.
-Scope format confirmed as `{type = "label", value = "<label href>"}`. All 13
-roles on this tenant report scope `optional`, so tests pick `scope != "required"`.

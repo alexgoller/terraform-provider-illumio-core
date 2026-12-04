@@ -56,6 +56,7 @@ The provider can be used to manage policy and objects within the Illumio Policy 
 - Virtual servers (load balancer VIPs behind a NEN) and the essential service rules *(this fork)*
 - Label mapping rules, report schedules, inactive VEN cleanup schedules, core service types *(this fork)*
 - Policy check and rule search data sources, Kubernetes workloads, PCE version *(this fork)*
+- On-prem PCE access management: principals, permissions, service accounts, access restrictions, AD security principals, SAML and LDAP *(this fork)*
 
 See [the documentation site](https://alexgoller.github.io/terraform-provider-illumio-core/) for a more comprehensive list. Documentation for the upstream provider, without this fork's additions, is on the [Terraform Registry](https://registry.terraform.io/providers/illumio/illumio-core/latest/docs).  
 

@@ -27,6 +27,11 @@ type fakeConsole struct {
 	groups   map[string]map[string]interface{}
 	accounts map[string]map[string]interface{}
 	seq      int
+	// restrictions are access restrictions; userKeys holds user API keys by
+	// "userID/keyID"; settings holds the current value of each /settings path.
+	restrictions map[string]map[string]interface{}
+	userKeys     map[string]map[string]interface{}
+	settings     map[string]map[string]interface{}
 	// requests records every call as "METHOD path" with its decoded body.
 	requests []fakeRequest
 }
@@ -43,6 +48,10 @@ func newFakeConsole(t *testing.T) (*fakeConsole, Config) {
 		users:    map[string]map[string]interface{}{},
 		groups:   map[string]map[string]interface{}{},
 		accounts: map[string]map[string]interface{}{},
+
+		restrictions: map[string]map[string]interface{}{},
+		userKeys:     map[string]map[string]interface{}{},
+		settings:     fakeConsoleDefaultSettings(),
 	}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
@@ -92,6 +101,12 @@ func (f *fakeConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.serveServiceAccounts(w, r, parts, body)
 	case "roles":
 		f.serveRoles(w, parts)
+	case "access_restrictions":
+		f.serveAccessRestrictions(w, r, parts, body)
+	case "api_keys":
+		f.serveOrgAPIKeys(w, r)
+	case "settings":
+		f.serveSettings(w, r, path, body)
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
@@ -160,6 +175,10 @@ func (f *fakeConsole) serveUsers(w http.ResponseWriter, r *http.Request, parts [
 		u, ok := f.users[parts[1]]
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if len(parts) >= 3 && parts[2] == "api_keys" {
+			f.serveUserAPIKeys(w, r, parts[1], parts[3:], body)
 			return
 		}
 		switch {
@@ -259,7 +278,17 @@ func (f *fakeConsole) serveCollection(w http.ResponseWriter, r *http.Request, pa
 }
 
 func (f *fakeConsole) serveServiceAccounts(w http.ResponseWriter, r *http.Request, parts []string, body map[string]interface{}) {
+	if len(parts) == 3 && parts[2] == "api_keys" {
+		f.serveServiceAccountKeys(w, r, parts[1], body)
+		return
+	}
 	switch {
+	case len(parts) == 1 && r.Method == http.MethodGet:
+		list := []map[string]interface{}{}
+		for _, o := range f.accounts {
+			list = append(list, o)
+		}
+		writeJSON(w, 200, map[string]interface{}{"service_accounts": list})
 	case len(parts) == 1 && r.Method == http.MethodPost:
 		for _, o := range f.accounts {
 			if strings.EqualFold(fmt.Sprint(o["name"]), fmt.Sprint(body["name"])) {
@@ -275,7 +304,8 @@ func (f *fakeConsole) serveServiceAccounts(w http.ResponseWriter, r *http.Reques
 		id := f.nextID("sa")
 		o := map[string]interface{}{
 			"id": id, "name": body["name"], "description": body["description"], "roles_and_scopes": ras,
-			"api_keys": []interface{}{map[string]interface{}{"key_id": "key-" + id, "auth_username": "api_" + id, "state": "active"}},
+			"api_keys": []interface{}{map[string]interface{}{"key_id": "key-" + id, "auth_username": "api_" + id, "state": "active",
+				"created_at": "2026-12-03T10:00:00Z", "expires_in_seconds": fakeKeyLifetime(body["expires_in_seconds"])}},
 		}
 		if ar, ok := body["access_restriction"].(map[string]interface{}); ok && ar["id"] != nil {
 			o["access_restriction"] = map[string]interface{}{"id": ar["id"], "name": "restriction"}

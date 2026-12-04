@@ -1,0 +1,1 @@
+terraform import illumio-core_console_password_policy.tenant settings/authentication/password

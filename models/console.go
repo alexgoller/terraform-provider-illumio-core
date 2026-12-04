@@ -97,3 +97,43 @@ type ConsoleServiceAccount struct {
 }
 
 func (s *ConsoleServiceAccount) ToMap() (map[string]interface{}, error) { return toMap(s) }
+
+// ConsoleAccessRestrictionSpec is the body of POST and PUT
+// /access_restrictions. An update replaces the whole object and clears what
+// is omitted, so every field is always sent.
+type ConsoleAccessRestrictionSpec struct {
+	Name                  string   `json:"name"`
+	Description           string   `json:"description"`
+	EnforcementExclusions []string `json:"enforcement_exclusions"`
+	IPs                   []string `json:"ips"`
+}
+
+func (a *ConsoleAccessRestrictionSpec) ToMap() (map[string]interface{}, error) { return toMap(a) }
+
+// ConsoleServiceAccountAPIKey is the body of
+// POST /service_accounts/{id}/api_keys. The id is repeated in the body because
+// that is what the endpoint documents.
+type ConsoleServiceAccountAPIKey struct {
+	ServiceAccountID string `json:"service_account_id"`
+	ExpiresInSeconds *int   `json:"expires_in_seconds,omitempty"`
+}
+
+func (k *ConsoleServiceAccountAPIKey) ToMap() (map[string]interface{}, error) { return toMap(k) }
+
+// ConsoleUserAPIKey is the body of POST and PUT /users/{id}/api_keys[/{key}].
+// On update at least one field must be present and an omitted one is kept.
+type ConsoleUserAPIKey struct {
+	Name        *string `json:"name,omitempty"`
+	Description *string `json:"description,omitempty"`
+}
+
+func (k *ConsoleUserAPIKey) ToMap() (map[string]interface{}, error) { return toMap(k) }
+
+// ConsoleFields is a request body assembled one field at a time. The tenant
+// settings endpoints (PUT /settings/...) keep the current value of any field
+// that is omitted, so a fixed struct with omitempty would be wrong: an
+// explicit false or 0 has to reach the Console. The resource decides field by
+// field whether to send it.
+type ConsoleFields map[string]interface{}
+
+func (f ConsoleFields) ToMap() (map[string]interface{}, error) { return f, nil }

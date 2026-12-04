@@ -1,0 +1,1 @@
+terraform import illumio-core_console_saml_settings.okta settings/authentication/saml

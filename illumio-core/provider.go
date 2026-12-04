@@ -44,7 +44,7 @@ var (
 
 // Provider - Illumio Segmentation Provider
 func Provider() *schema.Provider {
-	return &schema.Provider{
+	p := &schema.Provider{
 		Schema: map[string]*schema.Schema{
 			pceHostKey: {
 				Type:        schema.TypeString,
@@ -171,6 +171,9 @@ func Provider() *schema.Provider {
 			"illumio-core_console_user":                       resourceIllumioConsoleUser(),
 			"illumio-core_console_external_group":             resourceIllumioConsoleExternalGroup(),
 			"illumio-core_console_service_account":            resourceIllumioConsoleServiceAccount(),
+			"illumio-core_console_service_account_api_key":    resourceIllumioConsoleServiceAccountAPIKey(),
+			"illumio-core_console_user_api_key":               resourceIllumioConsoleUserAPIKey(),
+			"illumio-core_console_access_restriction":         resourceIllumioConsoleAccessRestriction(),
 		},
 		DataSourcesMap: map[string]*schema.Resource{
 			"illumio-core_firewall_settings":                   datasourceIllumioFirewallSettings(),
@@ -221,9 +224,25 @@ func Provider() *schema.Provider {
 			"illumio-core_console_user":                        datasourceIllumioConsoleUser(),
 			"illumio-core_console_users":                       datasourceIllumioConsoleUsers(),
 			"illumio-core_console_roles":                       datasourceIllumioConsoleRoles(),
+			"illumio-core_console_api_keys":                    datasourceIllumioConsoleAPIKeys(),
+			"illumio-core_console_user_api_keys":               datasourceIllumioConsoleUserAPIKeys(),
 		},
 		ConfigureContextFunc: providerConfigure,
 	}
+
+	// The Console's tenant settings and referenced objects are generated from
+	// tables rather than written out one by one.
+	for name, r := range consoleSettingsResources() {
+		p.ResourcesMap[name] = r
+	}
+	for name, ds := range consoleSettingsDataSources() {
+		p.DataSourcesMap[name] = ds
+	}
+	for _, kind := range []consoleObjectKind{consoleExternalGroupKind, consoleServiceAccountKind, consoleAccessRestrictionKind} {
+		p.DataSourcesMap["illumio-core_console_"+kind.singular] = kind.dataSourceOne()
+		p.DataSourcesMap["illumio-core_console_"+kind.plural] = kind.dataSourceMany()
+	}
+	return p
 }
 
 func providerConfigure(ctx context.Context, d *schema.ResourceData) (interface{}, diag.Diagnostics) {

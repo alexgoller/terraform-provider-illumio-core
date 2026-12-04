@@ -3,7 +3,10 @@
 package illumiocore
 
 import (
+	"errors"
 	"fmt"
+	"log"
+	"strings"
 
 	"github.com/Jeffail/gabs/v2"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
@@ -218,4 +221,59 @@ func consoleDeleted(err error) error {
 		return nil
 	}
 	return err
+}
+
+// consoleFindByField returns the id of the one object in a Console listing
+// whose field equals value, ignoring case. The Console keys its objects by
+// such natural identifiers (a user's email, a group's claim, a name) and
+// rejects duplicates with 409, so a match is unique.
+func consoleFindByField(console *client.V2, path, listKey, field, value string) (string, error) {
+	_, data, err := console.Get(path, nil)
+	if err != nil {
+		return "", err
+	}
+	for _, item := range data.S(listKey).Children() {
+		if strings.EqualFold(gabsString(item, field), value) {
+			if id := gabsString(item, "id"); id != "" {
+				return id, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("no object in %s has %s %q", path, field, value)
+}
+
+// consoleCreateOrAdopt runs a create and, when the Console answers 409
+// because an object with the same natural identifier already exists, looks
+// that object up and returns its id with adopted set. The caller then updates
+// it to match the configuration. This spares the user a terraform import for
+// every user, group, service account or access restriction that was made in
+// the Console before Terraform took over.
+func consoleCreateOrAdopt(console *client.V2, createPath string, body models.Model,
+	lookup func() (string, error)) (data *gabs.Container, id string, adopted bool, err error) {
+	_, data, err = console.Create(createPath, body)
+	if err == nil {
+		if id = gabsString(data, "id"); id == "" {
+			return nil, "", false, fmt.Errorf("the Console returned no id: %s", data.String())
+		}
+		return data, id, false, nil
+	}
+	if !errors.Is(err, client.ErrConflict) {
+		return nil, "", false, err
+	}
+	id, lookupErr := lookup()
+	if lookupErr != nil {
+		return nil, "", false, fmt.Errorf("%w; it exists already but could not be found to adopt it: %v", err, lookupErr)
+	}
+	log.Printf("[INFO] %s already exists as %s; adopting it instead of creating a duplicate", createPath, id)
+	return nil, id, true, nil
+}
+
+// consoleImportTwoPart splits "parent/child" import ids, used by the API key
+// resources whose keys live under a user or a service account.
+func consoleImportTwoPart(id, parentName, childName string) (parent, child string, err error) {
+	parts := strings.SplitN(id, "/", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return "", "", fmt.Errorf("import id must be %s/%s, got %q", parentName, childName, id)
+	}
+	return parts[0], parts[1], nil
 }

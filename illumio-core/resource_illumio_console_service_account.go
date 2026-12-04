@@ -25,7 +25,8 @@ func resourceIllumioConsoleServiceAccount() *schema.Resource {
 		SchemaVersion: 1,
 		Description: "Manages a service account of the Illumio Console together with its first API key. " +
 			"The key's `secret` is returned once, at creation, and is kept in Terraform state as a sensitive " +
-			"value; it cannot be read back from the Console. Requires `console_host` on the provider.",
+			"value; it cannot be read back from the Console. A service account that already exists with the " +
+			"same name is adopted rather than duplicated, without a new key. Requires `console_host` on the provider.",
 
 		Schema: map[string]*schema.Schema{
 			"name": {
@@ -105,15 +106,19 @@ func resourceIllumioConsoleServiceAccountCreate(ctx context.Context, d *schema.R
 		account.ExpiresInSeconds = PtrTo(v.(int))
 	}
 
-	_, data, err := console.Create("/service_accounts", account)
+	data, id, adopted, err := consoleCreateOrAdopt(console, "/service_accounts", account, func() (string, error) {
+		return consoleFindByField(console, "/service_accounts", "service_accounts", "name", account.Name)
+	})
 	if err != nil {
 		return diag.FromErr(fmt.Errorf("creating Console service account %s: %w", account.Name, err))
 	}
-	id := gabsString(data, "id")
-	if id == "" {
-		return diag.Errorf("[%s] the Console returned no id for service account %s", consoleServiceAccountResourceName, account.Name)
-	}
 	d.SetId(id)
+
+	if adopted {
+		// No key was created, so there is no secret to record; Read picks up
+		// the account's existing key. The update replaces everything else.
+		return resourceIllumioConsoleServiceAccountUpdate(ctx, d, m)
+	}
 
 	// The key is only ever shown here.
 	d.Set("key_id", gabsString(data, "key_id"))

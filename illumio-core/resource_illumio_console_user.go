@@ -5,12 +5,14 @@ package illumiocore
 import (
 	"context"
 	"fmt"
+	"net/url"
 
 	"github.com/Jeffail/gabs/v2"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 
+	"github.com/illumio/terraform-provider-illumio-core/client"
 	"github.com/illumio/terraform-provider-illumio-core/models"
 )
 
@@ -117,15 +119,17 @@ func resourceIllumioConsoleUserCreate(ctx context.Context, d *schema.ResourceDat
 		user.AccessRestriction = expandConsoleAccessRestriction(id)
 	}
 
-	_, data, err := console.Create("/users", user)
+	_, id, adopted, err := consoleCreateOrAdopt(console, "/users", user, func() (string, error) {
+		return consoleFindByField(console, "/users?email="+url.QueryEscape(user.Email), "users", "email", user.Email)
+	})
 	if err != nil {
 		return diag.FromErr(fmt.Errorf("creating Console user %s: %w", user.Email, err))
 	}
-	id := gabsString(data, "id")
-	if id == "" {
-		return diag.Errorf("[%s] the Console returned no id for user %s: %s", consoleUserResourceName, user.Email, data.String())
-	}
 	d.SetId(id)
+
+	if adopted {
+		return adoptConsoleUser(ctx, d, m, console, user)
+	}
 
 	// Locking is not part of creation, so a user that starts locked needs a
 	// follow-up update. Done before the read so the state is right first time.
@@ -234,4 +238,34 @@ func resourceIllumioConsoleUserDelete(ctx context.Context, d *schema.ResourceDat
 
 	d.SetId("")
 	return nil
+}
+
+// adoptConsoleUser brings a user that already existed in the Console in line
+// with the configuration: the type is converted if it differs, and every
+// other field is replaced in one update. Managed (MSP) users cannot be
+// changed and surface the Console's error.
+func adoptConsoleUser(ctx context.Context, d *schema.ResourceData, m interface{}, console *client.V2, want *models.ConsoleUser) diag.Diagnostics {
+	id := d.Id()
+	_, existing, err := console.Get("/users/"+id, nil)
+	if err != nil {
+		return diag.FromErr(fmt.Errorf("reading Console user %s to adopt it: %w", want.Email, err))
+	}
+
+	if want.Type != "" && gabsString(existing, "type") != want.Type {
+		if _, err := console.Update(fmt.Sprintf("/users/%s/type", id), &models.ConsoleUserType{Type: want.Type}); err != nil {
+			return diag.FromErr(fmt.Errorf("converting adopted Console user %s to %s: %w", want.Email, want.Type, err))
+		}
+	}
+
+	update := &models.ConsoleUserUpdate{
+		FirstName:         PtrTo(want.FirstName),
+		LastName:          PtrTo(want.LastName),
+		Locked:            PtrTo(d.Get("locked").(bool)),
+		AccessRestriction: expandConsoleAccessRestriction(d.Get("access_restriction_id").(string)),
+		RolesAndScopes:    &models.ConsoleRolesAndScopesList{Items: expandConsoleRolesAndScopes(d.Get("roles_and_scopes"))},
+	}
+	if _, err := console.Update("/users/"+id, update); err != nil {
+		return diag.FromErr(fmt.Errorf("updating adopted Console user %s: %w", want.Email, err))
+	}
+	return resourceIllumioConsoleUserRead(ctx, d, m)
 }

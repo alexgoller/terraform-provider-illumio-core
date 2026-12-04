@@ -1,0 +1,1 @@
+terraform import illumio-core_authentication_settings.pce /orgs/1/authentication_settings

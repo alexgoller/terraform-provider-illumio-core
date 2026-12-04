@@ -182,6 +182,15 @@ func Provider() *schema.Provider {
 			"illumio-core_report_schedule":                    resourceIllumioReportSchedule(),
 			"illumio-core_inactive_ven_cleanup_schedule":      resourceIllumioInactiveVENCleanupSchedule(),
 			"illumio-core_core_service_type":                  resourceIllumioCoreServiceType(),
+			"illumio-core_auth_security_principal":            resourceIllumioAuthSecurityPrincipal(),
+			"illumio-core_permission":                         resourceIllumioPermission(),
+			"illumio-core_service_account":                    resourceIllumioPCEServiceAccount(),
+			"illumio-core_service_account_api_key":            resourceIllumioPCEServiceAccountAPIKey(),
+			"illumio-core_access_restriction":                 resourceIllumioPCEAccessRestriction(),
+			"illumio-core_security_principal":                 resourceIllumioSecurityPrincipal(),
+			"illumio-core_saml_config":                        resourceIllumioSAMLConfig(),
+			"illumio-core_ldap_config":                        resourceIllumioLDAPConfig(),
+			"illumio-core_user_api_key":                       resourceIllumioPCEUserAPIKey(),
 		},
 		DataSourcesMap: map[string]*schema.Resource{
 			"illumio-core_firewall_settings":                   datasourceIllumioFirewallSettings(),
@@ -248,6 +257,12 @@ func Provider() *schema.Provider {
 			"illumio-core_product_version":                     datasourceIllumioProductVersion(),
 			"illumio-core_policy_check":                        datasourceIllumioPolicyCheck(),
 			"illumio-core_rule_search":                         datasourceIllumioRuleSearch(),
+			"illumio-core_permissions":                         datasourceIllumioPermissions(),
+			"illumio-core_roles":                               datasourceIllumioRoles(),
+			"illumio-core_saml_configs":                        datasourceIllumioSAMLConfigs(),
+			"illumio-core_ldap_configs":                        datasourceIllumioLDAPConfigs(),
+			"illumio-core_user":                                datasourceIllumioUser(),
+			"illumio-core_users":                               datasourceIllumioUsers(),
 		},
 		ConfigureContextFunc: providerConfigure,
 	}
@@ -269,6 +284,10 @@ func Provider() *schema.Provider {
 	for _, kind := range []consoleObjectKind{consoleExternalGroupKind, consoleServiceAccountKind, consoleAccessRestrictionKind} {
 		p.DataSourcesMap["illumio-core_console_"+kind.singular] = kind.dataSourceOne()
 		p.DataSourcesMap["illumio-core_console_"+kind.plural] = kind.dataSourceMany()
+	}
+	for _, kind := range []pceObjectKind{authSecurityPrincipalKind, pceServiceAccountKind, pceAccessRestrictionKind, securityPrincipalKind} {
+		p.DataSourcesMap["illumio-core_"+kind.singular] = kind.dataSourceOne()
+		p.DataSourcesMap["illumio-core_"+kind.plural] = kind.dataSourceMany()
 	}
 	return p
 }

@@ -1,28 +1,26 @@
-# PCE coverage, round 2 (tiers 3, 4, 6 of the coverage map)
+# PCE access management (tier 5 of the coverage map)
 
-- [x] `illumio-core_label_mapping_rule` + ds: JSON `expression`, assignments by
-  href or key/value, `enabled`, `overwrite`, `position` via /reorder
-- [x] `illumio-core_report_schedule` + ds (JSON `report_parameters`)
-- [x] `illumio-core_inactive_ven_cleanup_schedule` + ds
-- [x] `illumio-core_core_service_type` + ds (`provider` is a reserved name →
-  `is_provider`)
-- [x] ds `kubernetes_workloads`, `product_version`, `policy_check`, `rule_search`
-- [x] fake PCE round 2, unit tests
-- [x] live: label mapping rule CRUD + reorder + import, both schedules CRUD +
-  import, read-only data sources — PASS on the SaaS demo PCE
-- [x] docs, examples (12 dirs validate), CHANGELOG, README
+- [x] `illumio-core_auth_security_principal` + ds (one, many)
+- [x] `illumio-core_permission` + ds `permissions`, ds `roles` (hrefs by name)
+- [x] `illumio-core_service_account` (first key) + `illumio-core_service_account_api_key` + ds (one, many)
+- [x] `illumio-core_access_restriction` + ds (one, many)
+- [x] `illumio-core_security_principal` (AD SID) + ds (one, many)
+- [x] `illumio-core_authentication_settings`, `illumio-core_password_policy` (settings framework) + ds
+- [x] `illumio-core_saml_config` (update in place, single config found automatically) + ds `saml_configs`
+- [x] `illumio-core_ldap_config` + ds `ldap_configs`
+- [x] `illumio-core_user_api_key`, ds `user` / `users` (accounts are invited, never deleted: read only)
+- [x] fake PCE round 3, unit tests
+- [x] live on the SaaS demo PCE: access restriction, principal, permission, service
+  account + rotation key, security principal, all data sources, imports — PASS
+- [x] docs, examples (27 dirs validate), CHANGELOG, README
 - [ ] PR, CI, merge
 
 ## Review
 
-- Recursive `expression` and per-template `report_parameters` are JSON string
-  attributes with semantic diff suppression; the SDK v2 cannot express them
-  as blocks. Documented with the leaf/node shapes.
-- Live findings: the cleanup schedule object carries no `uuid` (derived from
-  the href); `policy_check` between two workloads needs `network_type`, which
-  the PCE accepts as `brn` or `non_brn` only and refuses for external IPs, so
-  the data source fills `brn` in when neither end is external.
-- Core service types: the demo PCE reports core services disabled, so only
-  unit tested; acceptance test opt-in via ILLUMIO_CORE_SERVICES_ENABLED.
-- Still open from the map: tier 5 (on-prem PCE RBAC), tier 7 (NEN, network
-  devices, SLBs), SecureConnect gateways (no documented body).
+- Live finding: `POST /service_accounts/{id}/api_keys` on the PCE answers
+  `{auth_username, secret}` only; the key id is the username without `api_`.
+  Both PCE key resources derive it that way (href or key_id first when present).
+- Identity provider settings answer 404 on SaaS; their live test is opt-in
+  (`ILLUMIO_PCE_AUTH_SETTINGS=1`) and they are unit tested against the fake.
+- Generic `pceObjectKind` now builds singular/plural data sources for PCE
+  collections the way `consoleObjectKind` does for the Console.

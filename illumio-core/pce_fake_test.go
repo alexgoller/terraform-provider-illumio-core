@@ -35,6 +35,8 @@ type fakePCE struct {
 	requests       []fakeRequest
 	// extra holds the second-round collections; see pce_fake_round2_test.go.
 	extra *fakeRound2
+	// extra3 holds access management; see pce_fake_round3_test.go.
+	extra3 *fakeRound3
 }
 
 const fakeOrg = 1
@@ -106,6 +108,9 @@ func (f *fakePCE) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	rel := strings.TrimPrefix(path, fmt.Sprintf("/orgs/%d/", fakeOrg))
 	if f.serveRound2(w, r, rel, path, body) {
+		return
+	}
+	if f.serveRound3(w, r, rel, path, body) {
 		return
 	}
 	switch {

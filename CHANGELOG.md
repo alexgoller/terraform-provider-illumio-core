@@ -38,6 +38,20 @@ FEATURES:
   `illumio-core_product_version`, `illumio-core_policy_check` (which rules
   allow or deny one connection; pairs well with a `check` block) and
   `illumio-core_rule_search`.
+* Access management on the PCE itself, for on-prem PCEs (illumio.ai tenants
+  use the `illumio-core_console_*` resources instead):
+  `illumio-core_auth_security_principal` (user or group identity),
+  `illumio-core_permission` (a role granted to a principal, optionally scoped
+  to labels and label groups), `illumio-core_service_account` with its first
+  API key and `illumio-core_service_account_api_key` for rotation,
+  `illumio-core_access_restriction`, `illumio-core_security_principal` (Active
+  Directory SIDs for user-based rules), `illumio-core_user_api_key`, and the
+  identity provider settings `illumio-core_authentication_settings`,
+  `illumio-core_password_policy`, `illumio-core_saml_config` and
+  `illumio-core_ldap_config`. Data sources for each, plus `illumio-core_roles`
+  (role hrefs by name), `illumio-core_permissions`, `illumio-core_user` and
+  `illumio-core_users`. PCE user accounts are created by invitation and never
+  deleted by the API, so they are read, not managed.
 * `illumio-core_essential_service_rules` data source: the built-in DNS, DHCP,
   IPsec, ICMPv6 and traceroute rules of a policy version, with whether each is
   enabled and editable. The API reference documents no write for them.

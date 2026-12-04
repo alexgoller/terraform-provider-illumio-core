@@ -18,6 +18,8 @@ var pceSettingsAll = []consoleSettings{
 	pceOrgSettings,
 	pceReportSettings,
 	pceTrustedProxyIPs,
+	pceAuthenticationSettings,
+	pcePasswordPolicy,
 }
 
 func pceSettingsResources() map[string]*schema.Resource {
@@ -190,4 +192,49 @@ func flattenTrustedProxyIPs(data *gabs.Container) interface{} {
 		})
 	}
 	return out
+}
+
+// The PCE's own authentication settings, which an on-prem PCE manages here
+// and a SaaS tenant in the Console (the demo SaaS PCE answers 404 for them).
+var pceAuthenticationSettings = consoleSettings{
+	pce:  true,
+	name: "authentication_settings",
+	path: "/orgs/%d/authentication_settings",
+	noun: "authentication settings",
+	description: "Manages which authentication type the PCE uses for its users (`/orgs/{org}/authentication_settings`): " +
+		"`Local`, `RADIUS`, `SAML` or `LDAP`. On illumio.ai tenants this lives in the Console " +
+		"(`illumio-core_console_authentication_settings`) and the PCE endpoint answers 404.",
+	fields: []consoleField{
+		withValidation(consoleStringField("authentication_type", "`Local`, `RADIUS`, `SAML` or `LDAP`", consoleFieldAlways),
+			validation.ToDiagFunc(validation.StringInSlice([]string{"Local", "RADIUS", "SAML", "LDAP"}, false))),
+	},
+}
+
+var pcePasswordPolicy = consoleSettings{
+	pce:  true,
+	name: "password_policy",
+	path: "/orgs/%d/authentication_settings/password_policy",
+	noun: "password policy",
+	description: "Manages the password policy of local PCE users (`/orgs/{org}/authentication_settings/password_policy`). " +
+		"A field left out keeps its current value. On illumio.ai tenants this lives in the Console " +
+		"(`illumio-core_console_password_policy`) and the PCE endpoint answers 404.",
+	fields: []consoleField{
+		consoleBoolField("require_type_number", "Whether a digit is required", consoleFieldConfigured),
+		consoleBoolField("require_type_lowercase", "Whether a lower-case letter is required", consoleFieldConfigured),
+		consoleBoolField("require_type_uppercase", "Whether an upper-case letter is required", consoleFieldConfigured),
+		consoleBoolField("require_type_symbol", "Whether a symbol is required", consoleFieldConfigured),
+		withValidation(consoleIntField("min_characters_per_type", "Minimum characters of each required type", consoleFieldConfigured),
+			validation.ToDiagFunc(validation.IntAtLeast(0))),
+		withValidation(consoleIntField("min_length", "Minimum password length", consoleFieldConfigured),
+			validation.ToDiagFunc(validation.IntAtLeast(1))),
+		withValidation(consoleIntField("min_changed_characters", "Characters a new password must differ in", consoleFieldConfigured),
+			validation.ToDiagFunc(validation.IntAtLeast(0))),
+		withValidation(consoleIntField("history_count", "Previous passwords that cannot be reused", consoleFieldConfigured),
+			validation.ToDiagFunc(validation.IntAtLeast(0))),
+		withValidation(consoleIntField("expire_time_days", "Days before a password expires; 0 means never", consoleFieldConfigured),
+			validation.ToDiagFunc(validation.IntAtLeast(0))),
+		withValidation(consoleIntField("session_timeout_minutes", "Minutes of inactivity before a session ends", consoleFieldConfigured),
+			validation.ToDiagFunc(validation.IntAtLeast(1))),
+		consoleStringField("updated_at", "When the policy was last changed", consoleFieldReadOnly),
+	},
 }
